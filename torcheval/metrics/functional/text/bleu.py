@@ -107,11 +107,6 @@ def _bleu_score_update(
             if len_candidate - i > 0:
                 possible_matches_by_order[i] += len_candidate - i
 
-    if torch.min(possible_matches_by_order) == 0:
-        raise ValueError(
-            f"the input is too short to find all n-gram matches with n_gram={n_gram}"
-        )
-
     return input_len, target_len, matches_by_order, possible_matches_by_order
 
 
@@ -123,6 +118,11 @@ def _bleu_score_compute(
     n_gram: int,
     weights: torch.Tensor | None = None,
 ) -> torch.Tensor:
+    if torch.min(possible_matches_by_order) == 0:
+        raise ValueError(
+            f"the input is too short to find all n-gram matches with n_gram={n_gram}"
+        )
+
     if weights is not None and n_gram != weights.size(dim=0):
         raise ValueError(
             f"the length of weights should equal n_gram, got len(weights)={weights.size(dim=0)}, n_gram={n_gram}"

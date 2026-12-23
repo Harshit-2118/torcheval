@@ -135,3 +135,52 @@ class TestBleu(MetricClassTester):
             num_total_updates=2,
             num_processes=2,
         )
+
+    def test_bleu_short_batches_partition_invariant(self) -> None:
+        candidates = ["one", "two three", "one two three four", ""]
+        references = [["one"], ["two three"], ["one two three four"], [""]]
+        expected = BLEUScore(n_gram=4).update(candidates, references).compute()
+        metric = BLEUScore(n_gram=4)
+        for candidate, reference in zip(candidates, references):
+            metric.update(candidate, [reference])
+        torch.testing.assert_close(metric.compute(), expected)
+        self.assertEqual(expected.item(), 1.0)
+
+    def test_bleu_short_shards_merge(self) -> None:
+        left = BLEUScore(n_gram=4)
+        right = BLEUScore(n_gram=4)
+        left.update("a b", [["a c"]])
+        right.update("a b c d e", [["a b c d e"]])
+        left.merge_state([right])
+        expected = (
+            BLEUScore(n_gram=4)
+            .update(["a b", "a b c d e"], [["a c"], ["a b c d e"]])
+            .compute()
+        )
+        torch.testing.assert_close(left.compute(), expected)
+
+    def test_bleu_short_corpus_validation_delayed_until_compute(self) -> None:
+        metric = BLEUScore(n_gram=4)
+        metric.update("a b", ["a b"])
+        with self.assertRaisesRegex(
+            ValueError, "the input is too short to find all n-gram matches"
+        ):
+            metric.compute()
+        metric.update("a b c d", ["a b c d"])
+        self.assertEqual(metric.compute().item(), 1.0)
+
+    def test_bleu_empty_update_can_be_combined_with_valid_update(self) -> None:
+        metric = BLEUScore(n_gram=4)
+        self.assertEqual(metric.compute().item(), 0.0)
+        metric.update([], [])
+        self.assertEqual(metric.compute().item(), 0.0)
+        metric.update("", ["a b"])
+        self.assertEqual(metric.compute().item(), 0.0)
+        metric.update("a b c d", ["a b c d"])
+        expected = (
+            BLEUScore(n_gram=4)
+            .update(["", "a b c d"], [["a b"], ["a b c d"]])
+            .compute()
+        )
+        torch.testing.assert_close(metric.compute(), expected)
+        self.assertLess(metric.compute().item(), 1.0)

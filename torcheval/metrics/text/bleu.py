@@ -107,10 +107,17 @@ class BLEUScore(Metric[torch.Tensor]):
     @torch.inference_mode()
     def compute(self: TBLEUScore) -> torch.Tensor:
         """
-        Returns the running BLEUScore. If no ``update()`` calls are made before
-        ``compute()`` is called, return tensor(0.0).
+        Returns the running BLEUScore. If no words have been accumulated,
+        return tensor(0.0). Individual updates may contain short candidates,
+        but a nonempty corpus must contain possible n-grams of all requested lengths
+        before computing the score.
         """
-        if torch.sum(self.matches_by_order) == 0:
+        if self.input_len == 0:
+            return torch.tensor(0.0, dtype=torch.float64, device=self.device)
+        if (
+            torch.min(self.possible_matches_by_order) > 0
+            and torch.sum(self.matches_by_order) == 0
+        ):
             return torch.tensor(0.0, dtype=torch.float64, device=self.device)
         return _bleu_score_compute(
             self.input_len,

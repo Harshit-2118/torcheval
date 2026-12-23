@@ -161,3 +161,17 @@ class TestBleu(unittest.TestCase):
             ValueError, "the input is too short to find all n-gram matches"
         ):
             bleu_score(candidate, reference, n_gram)
+
+    def test_bleu_length_validation_precedence(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "Input and target corpus should have same sizes"
+        ):
+            bleu_score(["one", "two"], ["one"], n_gram=4)
+        with self.assertRaisesRegex(
+            ValueError, "the input is too short to find all n-gram matches"
+        ):
+            bleu_score("one", ["one"], n_gram=4, weights=torch.tensor([1.0]))
+        with self.assertRaisesRegex(
+            ValueError, "the input is too short to find all n-gram matches"
+        ):
+            bleu_score([], [], n_gram=4)
